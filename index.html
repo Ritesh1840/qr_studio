@@ -1,0 +1,801 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>QR Studio — Generate & Scan</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:ital,wght@0,400;0,700;1,400&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet" />
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<style>
+  :root {
+    --bg: #080b10;
+    --bg2: #0d1117;
+    --bg3: #111820;
+    --card: rgba(255,255,255,0.03);
+    --card-border: rgba(255,255,255,0.07);
+    --accent: #00f5d4;
+    --accent2: #7b61ff;
+    --accent3: #ff6b6b;
+    --text: #e8edf5;
+    --text-muted: #5a6a80;
+    --text-dim: #8899aa;
+    --glow: 0 0 30px rgba(0,245,212,0.2);
+    --glow2: 0 0 30px rgba(123,97,255,0.2);
+    --radius: 16px;
+    --transition: all 0.3s cubic-bezier(0.4,0,0.2,1);
+  }
+  [data-theme="light"] {
+    --bg: #f0f4f8;
+    --bg2: #e4eaf2;
+    --bg3: #dae2ed;
+    --card: rgba(255,255,255,0.7);
+    --card-border: rgba(0,0,0,0.08);
+    --text: #0f1923;
+    --text-muted: #8899aa;
+    --text-dim: #5a6a80;
+    --glow: 0 0 30px rgba(0,245,212,0.15);
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'Syne', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    overflow-x: hidden;
+    transition: var(--transition);
+  }
+
+  /* Background grid */
+  body::before {
+    content: '';
+    position: fixed; inset: 0;
+    background-image:
+      linear-gradient(rgba(0,245,212,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,245,212,0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+  [data-theme="light"] body::before {
+    background-image:
+      linear-gradient(rgba(0,180,150,0.05) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,180,150,0.05) 1px, transparent 1px);
+  }
+
+  /* Orbs */
+  .orb {
+    position: fixed; border-radius: 50%;
+    filter: blur(80px); pointer-events: none; z-index: 0;
+  }
+  .orb1 { width: 400px; height: 400px; top: -100px; left: -100px; background: rgba(0,245,212,0.06); }
+  .orb2 { width: 300px; height: 300px; bottom: -50px; right: -50px; background: rgba(123,97,255,0.07); }
+
+  .container {
+    position: relative; z-index: 1;
+    max-width: 1100px; margin: 0 auto;
+    padding: 0 20px 60px;
+  }
+
+  /* Header */
+  header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 28px 0 48px;
+    border-bottom: 1px solid var(--card-border);
+    margin-bottom: 40px;
+  }
+  .logo {
+    display: flex; align-items: center; gap: 12px;
+  }
+  .logo-icon {
+    width: 40px; height: 40px;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    border-radius: 10px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 20px;
+  }
+  .logo-text { font-size: 22px; font-weight: 800; letter-spacing: -0.5px; }
+  .logo-text span { color: var(--accent); }
+
+  .header-right { display: flex; align-items: center; gap: 16px; }
+
+  .theme-toggle {
+    width: 48px; height: 26px;
+    background: var(--card-border);
+    border-radius: 13px; cursor: pointer;
+    position: relative; border: 1px solid var(--card-border);
+    transition: var(--transition);
+    display: flex; align-items: center; padding: 3px;
+  }
+  .theme-toggle::after {
+    content: ''; width: 20px; height: 20px;
+    background: var(--accent); border-radius: 50%;
+    transition: var(--transition);
+    transform: translateX(0);
+  }
+  [data-theme="light"] .theme-toggle::after { transform: translateX(22px); }
+  .theme-label { font-size: 13px; color: var(--text-dim); font-family: 'Space Mono', monospace; }
+
+  /* Tabs */
+  .tabs {
+    display: flex; gap: 8px; margin-bottom: 32px;
+    background: var(--card);
+    border: 1px solid var(--card-border);
+    border-radius: 14px; padding: 6px;
+    width: fit-content;
+  }
+  .tab {
+    padding: 10px 28px; border-radius: 10px;
+    font-size: 15px; font-weight: 600;
+    cursor: pointer; transition: var(--transition);
+    color: var(--text-muted); border: none; background: transparent;
+    font-family: 'Syne', sans-serif;
+  }
+  .tab.active {
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    color: #080b10;
+  }
+  .tab:hover:not(.active) { color: var(--text); background: var(--card-border); }
+
+  /* Panel */
+  .panel { display: none; animation: fadeIn 0.3s ease; }
+  .panel.active { display: block; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+
+  /* Grid layout */
+  .gen-grid {
+    display: grid;
+    grid-template-columns: 1fr 380px;
+    gap: 24px;
+    align-items: start;
+  }
+  @media (max-width: 768px) { .gen-grid { grid-template-columns: 1fr; } }
+
+  /* Card */
+  .card {
+    background: var(--card);
+    border: 1px solid var(--card-border);
+    border-radius: var(--radius);
+    padding: 28px;
+    backdrop-filter: blur(20px);
+    transition: var(--transition);
+  }
+  .card:hover { border-color: rgba(0,245,212,0.15); }
+
+  .card-title {
+    font-size: 13px; font-weight: 600; letter-spacing: 2px;
+    text-transform: uppercase; color: var(--accent);
+    font-family: 'Space Mono', monospace;
+    margin-bottom: 20px;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .card-title::before {
+    content: ''; display: block;
+    width: 4px; height: 16px;
+    background: var(--accent); border-radius: 2px;
+  }
+
+  /* Input */
+  label { font-size: 13px; color: var(--text-dim); margin-bottom: 8px; display: block; font-family: 'Space Mono', monospace; }
+
+  textarea, input[type="text"], input[type="color"] {
+    width: 100%; padding: 14px 16px;
+    background: var(--bg2); border: 1px solid var(--card-border);
+    color: var(--text); border-radius: 10px;
+    font-family: 'Space Mono', monospace; font-size: 14px;
+    transition: var(--transition); resize: vertical;
+    outline: none;
+  }
+  textarea:focus, input[type="text"]:focus {
+    border-color: var(--accent); box-shadow: 0 0 0 3px rgba(0,245,212,0.1);
+  }
+  textarea { min-height: 100px; }
+
+  .form-row { margin-bottom: 20px; }
+
+  .color-row {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 16px;
+    margin-bottom: 20px;
+  }
+  .color-field { display: flex; align-items: center; gap: 10px; }
+  input[type="color"] {
+    width: 40px; height: 40px; padding: 4px; cursor: pointer;
+    border-radius: 8px; flex-shrink: 0;
+  }
+
+  /* Buttons */
+  .btn {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 12px 24px; border-radius: 10px;
+    font-family: 'Syne', sans-serif; font-size: 15px; font-weight: 700;
+    cursor: pointer; transition: var(--transition); border: none;
+    text-decoration: none;
+  }
+  .btn-primary {
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    color: #080b10; width: 100%;
+    justify-content: center; font-size: 16px;
+  }
+  .btn-primary:hover { opacity: 0.85; transform: translateY(-1px); box-shadow: var(--glow); }
+  .btn-outline {
+    background: transparent; border: 1px solid var(--card-border);
+    color: var(--text-dim); width: 100%; justify-content: center;
+    margin-top: 10px;
+  }
+  .btn-outline:hover { border-color: var(--accent); color: var(--accent); }
+  .btn-sm { padding: 8px 16px; font-size: 13px; }
+  .btn-danger { background: var(--accent3); color: white; }
+  .btn-danger:hover { opacity: 0.85; }
+
+  /* QR Display */
+  .qr-display {
+    display: flex; flex-direction: column; align-items: center;
+    justify-content: center; min-height: 280px;
+    border: 2px dashed var(--card-border); border-radius: 14px;
+    margin-bottom: 20px; position: relative; overflow: hidden;
+    transition: var(--transition);
+  }
+  .qr-display.has-code { border-style: solid; border-color: rgba(0,245,212,0.2); }
+  .qr-placeholder { text-align: center; color: var(--text-muted); }
+  .qr-placeholder .icon { font-size: 48px; margin-bottom: 12px; opacity: 0.3; }
+  .qr-placeholder p { font-size: 13px; font-family: 'Space Mono', monospace; }
+
+  #qr-output { display: flex; align-items: center; justify-content: center; }
+  #qr-output canvas, #qr-output img { border-radius: 8px; max-width: 100%; }
+
+  /* Corner decorations */
+  .qr-display::before, .qr-display::after {
+    content: ''; position: absolute;
+    width: 20px; height: 20px;
+    border-color: var(--accent); border-style: solid;
+    opacity: 0; transition: var(--transition);
+  }
+  .qr-display::before { top: 10px; left: 10px; border-width: 2px 0 0 2px; }
+  .qr-display::after { bottom: 10px; right: 10px; border-width: 0 2px 2px 0; }
+  .qr-display.has-code::before, .qr-display.has-code::after { opacity: 1; }
+
+  /* Size slider */
+  .slider-row { margin-bottom: 20px; }
+  input[type="range"] {
+    width: 100%; accent-color: var(--accent); cursor: pointer;
+    margin-top: 8px;
+  }
+  .slider-val { font-family: 'Space Mono', monospace; font-size: 13px; color: var(--accent); }
+
+  /* Scanner */
+  .scan-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 24px;
+  }
+  @media (max-width: 768px) { .scan-grid { grid-template-columns: 1fr; } }
+
+  #reader-container {
+    position: relative; border-radius: 14px; overflow: hidden;
+    min-height: 300px; background: var(--bg2);
+    border: 1px solid var(--card-border);
+  }
+  #reader { width: 100%; }
+
+  /* Scan animation */
+  .scan-line {
+    position: absolute; left: 0; right: 0; height: 2px;
+    background: linear-gradient(90deg, transparent, var(--accent), transparent);
+    animation: scanMove 2s linear infinite;
+    pointer-events: none; z-index: 10;
+    display: none;
+  }
+  .scan-line.active { display: block; }
+  @keyframes scanMove {
+    0% { top: 0; opacity: 1; }
+    90% { top: 100%; opacity: 1; }
+    100% { top: 100%; opacity: 0; }
+  }
+
+  /* Result */
+  .result-box {
+    background: var(--bg2); border: 1px solid var(--card-border);
+    border-radius: 12px; padding: 16px; margin-top: 16px;
+    font-family: 'Space Mono', monospace; font-size: 14px;
+    word-break: break-all; line-height: 1.6;
+    display: none;
+  }
+  .result-box.show { display: block; animation: fadeIn 0.3s ease; }
+  .result-label {
+    font-size: 11px; letter-spacing: 2px; text-transform: uppercase;
+    color: var(--accent); margin-bottom: 8px;
+  }
+  .result-link { color: var(--accent); text-decoration: none; }
+  .result-link:hover { text-decoration: underline; }
+
+  .result-actions { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+
+  /* Upload zone */
+  .upload-zone {
+    border: 2px dashed var(--card-border); border-radius: 12px;
+    padding: 40px 20px; text-align: center; cursor: pointer;
+    transition: var(--transition); position: relative;
+    overflow: hidden;
+  }
+  .upload-zone:hover { border-color: var(--accent); background: rgba(0,245,212,0.03); }
+  .upload-zone input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+  .upload-icon { font-size: 36px; margin-bottom: 10px; }
+  .upload-text { font-size: 14px; color: var(--text-dim); font-family: 'Space Mono', monospace; }
+  #upload-preview { max-width: 100%; border-radius: 10px; margin-top: 12px; display: none; }
+
+  /* History */
+  .history-section { margin-top: 32px; }
+  .history-list { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; }
+  .history-item {
+    display: flex; align-items: center; justify-content: space-between;
+    background: var(--card); border: 1px solid var(--card-border);
+    border-radius: 10px; padding: 12px 16px;
+    font-family: 'Space Mono', monospace; font-size: 13px;
+    gap: 12px; animation: fadeIn 0.3s ease;
+    transition: var(--transition);
+  }
+  .history-item:hover { border-color: rgba(0,245,212,0.2); }
+  .history-text { flex: 1; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .history-time { color: var(--text-muted); font-size: 11px; flex-shrink: 0; }
+  .history-copy { cursor: pointer; color: var(--text-muted); font-size: 16px; flex-shrink: 0; transition: var(--transition); }
+  .history-copy:hover { color: var(--accent); }
+
+  .empty-state { text-align: center; color: var(--text-muted); padding: 32px; font-family: 'Space Mono', monospace; font-size: 13px; }
+
+  /* Toast */
+  .toast {
+    position: fixed; bottom: 30px; right: 30px;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    color: #080b10; padding: 14px 24px;
+    border-radius: 12px; font-weight: 700; font-size: 14px;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.3);
+    transform: translateY(80px); opacity: 0;
+    transition: var(--transition); z-index: 1000;
+    pointer-events: none;
+  }
+  .toast.show { transform: translateY(0); opacity: 1; }
+
+  /* Status badge */
+  .status-badge {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 4px 12px; border-radius: 20px; font-size: 12px;
+    font-family: 'Space Mono', monospace; margin-bottom: 12px;
+  }
+  .status-badge.scanning {
+    background: rgba(0,245,212,0.1); color: var(--accent);
+    border: 1px solid rgba(0,245,212,0.3);
+  }
+  .status-badge .dot {
+    width: 6px; height: 6px; border-radius: 50%;
+    background: currentColor; animation: pulse 1s infinite;
+  }
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.3; } }
+
+  .divider { height: 1px; background: var(--card-border); margin: 24px 0; }
+
+  .section-note { font-size: 12px; color: var(--text-muted); font-family: 'Space Mono', monospace; margin-top: 8px; }
+
+  /* Responsive tweaks */
+  @media (max-width: 500px) {
+    .tabs { width: 100%; }
+    .tab { flex: 1; text-align: center; padding: 10px 12px; font-size: 14px; }
+    header { padding: 20px 0 32px; }
+    .card { padding: 20px; }
+  }
+</style>
+</head>
+<body>
+<div class="orb orb1"></div>
+<div class="orb orb2"></div>
+
+<div class="container">
+  <header>
+    <div class="logo">
+      <div class="logo-icon">▣</div>
+      <div class="logo-text">QR<span>Studio</span></div>
+    </div>
+    <div class="header-right">
+      <span class="theme-label" id="theme-label">DARK</span>
+      <div class="theme-toggle" id="theme-toggle" title="Toggle theme"></div>
+    </div>
+  </header>
+
+  <div class="tabs">
+    <button class="tab active" onclick="switchTab('generate')">⬛ Generate</button>
+    <button class="tab" onclick="switchTab('scan')">📷 Scan</button>
+  </div>
+
+  <!-- GENERATE PANEL -->
+  <div class="panel active" id="panel-generate">
+    <div class="gen-grid">
+      <!-- Left: Controls -->
+      <div>
+        <div class="card">
+          <div class="card-title">QR Data</div>
+          <div class="form-row">
+            <label>Text, URL, Phone, or any data</label>
+            <textarea id="qr-input" placeholder="https://example.com&#10;or paste any text..."></textarea>
+          </div>
+
+          <div class="color-row">
+            <div class="form-row" style="margin:0">
+              <label>QR Color</label>
+              <div class="color-field">
+                <input type="color" id="qr-fg" value="#00f5d4" />
+                <input type="text" id="qr-fg-hex" value="#00f5d4" placeholder="#000000" style="flex:1" />
+              </div>
+            </div>
+            <div class="form-row" style="margin:0">
+              <label>Background</label>
+              <div class="color-field">
+                <input type="color" id="qr-bg" value="#0d1117" />
+                <input type="text" id="qr-bg-hex" value="#0d1117" placeholder="#ffffff" style="flex:1" />
+              </div>
+            </div>
+          </div>
+
+          <div class="slider-row">
+            <label>Size: <span class="slider-val" id="size-val">256px</span></label>
+            <input type="range" id="qr-size" min="128" max="512" step="32" value="256" />
+          </div>
+
+          <button class="btn btn-primary" onclick="generateQR()">⬛ Generate QR Code</button>
+          <button class="btn btn-outline" onclick="resetGenerator()">✕ Clear</button>
+        </div>
+      </div>
+
+      <!-- Right: Preview -->
+      <div>
+        <div class="card">
+          <div class="card-title">Preview</div>
+          <div class="qr-display" id="qr-display">
+            <div class="qr-placeholder" id="qr-placeholder">
+              <div class="icon">▣</div>
+              <p>Your QR code will<br>appear here</p>
+            </div>
+            <div id="qr-output"></div>
+          </div>
+          <button class="btn btn-primary" onclick="downloadQR()" id="download-btn" style="display:none">↓ Download PNG</button>
+          <button class="btn btn-outline" onclick="copyQRAsImage()" id="copy-img-btn" style="display:none" style="margin-top:8px">⧉ Copy Image</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SCAN PANEL -->
+  <div class="panel" id="panel-scan">
+    <div class="scan-grid">
+      <!-- Camera -->
+      <div class="card">
+        <div class="card-title">Camera Scan</div>
+        <div id="reader-container">
+          <div class="scan-line" id="scan-line"></div>
+          <div id="reader"></div>
+        </div>
+        <div style="margin-top:14px; display:flex; gap:10px; flex-wrap:wrap;">
+          <button class="btn btn-primary btn-sm" id="start-btn" onclick="startCamera()" style="flex:1">▶ Start Camera</button>
+          <button class="btn btn-outline btn-sm" id="stop-btn" onclick="stopCamera()" style="flex:1; display:none;">■ Stop</button>
+        </div>
+        <p class="section-note">Allow camera access when prompted.</p>
+      </div>
+
+      <!-- Upload -->
+      <div class="card">
+        <div class="card-title">Upload Image</div>
+        <div class="upload-zone" id="upload-zone">
+          <input type="file" id="upload-input" accept="image/*" onchange="handleUpload(event)" />
+          <div class="upload-icon">🖼</div>
+          <div class="upload-text">Drop image here or click to browse</div>
+        </div>
+        <img id="upload-preview" alt="Preview" />
+
+        <div id="upload-result" class="result-box">
+          <div class="result-label">Decoded Result</div>
+          <div id="upload-result-text"></div>
+          <div class="result-actions">
+            <button class="btn btn-outline btn-sm" onclick="copyResult('upload')">⧉ Copy</button>
+            <button class="btn btn-outline btn-sm" onclick="clearUpload()">✕ Clear</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Camera Result -->
+    <div id="camera-result" class="result-box" style="margin-top:0">
+      <div class="result-label">
+        <span id="cam-status" class="status-badge scanning" style="display:none"><span class="dot"></span> SCANNING</span>
+        Decoded Result
+      </div>
+      <div id="camera-result-text"></div>
+      <div class="result-actions">
+        <button class="btn btn-outline btn-sm" onclick="copyResult('camera')">⧉ Copy</button>
+        <button class="btn btn-outline btn-sm" onclick="clearCameraResult()">✕ Clear</button>
+      </div>
+    </div>
+
+    <!-- History -->
+    <div class="history-section">
+      <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:6px;">
+        <div class="card-title" style="margin:0">Scan History</div>
+        <button class="btn btn-danger btn-sm" onclick="clearHistory()">✕ Clear All</button>
+      </div>
+      <div class="history-list" id="history-list"></div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ─── Theme ───────────────────────────────────────────────────
+const toggle = document.getElementById('theme-toggle');
+const label = document.getElementById('theme-label');
+let theme = localStorage.getItem('qr-theme') || 'dark';
+applyTheme(theme);
+toggle.addEventListener('click', () => {
+  theme = theme === 'dark' ? 'light' : 'dark';
+  applyTheme(theme);
+  localStorage.setItem('qr-theme', theme);
+});
+function applyTheme(t) {
+  document.documentElement.setAttribute('data-theme', t);
+  label.textContent = t.toUpperCase();
+}
+
+// ─── Tabs ─────────────────────────────────────────────────────
+function switchTab(name) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  event.target.classList.add('active');
+  document.getElementById('panel-' + name).classList.add('active');
+  if (name !== 'scan') stopCamera();
+}
+
+// ─── Toast ────────────────────────────────────────────────────
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2200);
+}
+
+// ─── QR Generator ─────────────────────────────────────────────
+let qrInstance = null;
+
+document.getElementById('qr-size').addEventListener('input', e => {
+  document.getElementById('size-val').textContent = e.target.value + 'px';
+});
+
+// Sync color pickers and hex inputs
+function syncColor(pickerId, hexId) {
+  const picker = document.getElementById(pickerId);
+  const hex = document.getElementById(hexId);
+  picker.addEventListener('input', () => { hex.value = picker.value; });
+  hex.addEventListener('input', () => {
+    if (/^#[0-9a-fA-F]{6}$/.test(hex.value)) picker.value = hex.value;
+  });
+}
+syncColor('qr-fg', 'qr-fg-hex');
+syncColor('qr-bg', 'qr-bg-hex');
+
+function generateQR() {
+  const text = document.getElementById('qr-input').value.trim();
+  if (!text) { showToast('Please enter some text or URL'); return; }
+
+  const size = parseInt(document.getElementById('qr-size').value);
+  const fg = document.getElementById('qr-fg').value;
+  const bg = document.getElementById('qr-bg').value;
+
+  const output = document.getElementById('qr-output');
+  const placeholder = document.getElementById('qr-placeholder');
+  const display = document.getElementById('qr-display');
+
+  output.innerHTML = '';
+  placeholder.style.display = 'none';
+  display.classList.add('has-code');
+
+  qrInstance = new QRCode(output, {
+    text,
+    width: size,
+    height: size,
+    colorDark: fg,
+    colorLight: bg,
+    correctLevel: QRCode.CorrectLevel.H
+  });
+
+  document.getElementById('download-btn').style.display = 'flex';
+  document.getElementById('copy-img-btn').style.display = 'flex';
+  showToast('QR code generated!');
+}
+
+function downloadQR() {
+  const canvas = document.querySelector('#qr-output canvas');
+  const img = document.querySelector('#qr-output img');
+  let src = '';
+  if (canvas) src = canvas.toDataURL('image/png');
+  else if (img) src = img.src;
+  else { showToast('Generate a QR code first'); return; }
+  const a = document.createElement('a');
+  a.href = src; a.download = 'qrcode.png'; a.click();
+  showToast('Downloaded!');
+}
+
+async function copyQRAsImage() {
+  const canvas = document.querySelector('#qr-output canvas');
+  if (!canvas) { showToast('Generate a QR code first'); return; }
+  canvas.toBlob(async blob => {
+    try {
+      await navigator.clipboard.write([new ClipboardItem({'image/png': blob})]);
+      showToast('Image copied!');
+    } catch { showToast('Copy not supported in this browser'); }
+  });
+}
+
+function resetGenerator() {
+  document.getElementById('qr-input').value = '';
+  document.getElementById('qr-output').innerHTML = '';
+  document.getElementById('qr-placeholder').style.display = 'block';
+  document.getElementById('qr-display').classList.remove('has-code');
+  document.getElementById('download-btn').style.display = 'none';
+  document.getElementById('copy-img-btn').style.display = 'none';
+}
+
+// ─── QR Scanner (Camera) ──────────────────────────────────────
+let html5Qr = null;
+let cameraRunning = false;
+let lastScannedText = null;
+let lastScannedTime = 0;
+const SCAN_COOLDOWN_MS = 4000; // 4 seconds before same code can re-trigger
+
+function startCamera() {
+  if (cameraRunning) return;
+  html5Qr = new Html5Qrcode("reader");
+  document.getElementById('scan-line').classList.add('active');
+  document.getElementById('cam-status').style.display = 'inline-flex';
+  document.getElementById('start-btn').style.display = 'none';
+  document.getElementById('stop-btn').style.display = 'flex';
+
+  html5Qr.start(
+    { facingMode: "environment" },
+    { fps: 10, qrbox: { width: 220, height: 220 } },
+    onScanSuccess,
+    () => {}
+  ).then(() => { cameraRunning = true; })
+   .catch(err => {
+     showToast('Camera error: ' + (err.message || err));
+     resetCameraUI();
+   });
+}
+
+function stopCamera() {
+  if (html5Qr && cameraRunning) {
+    html5Qr.stop().then(() => { html5Qr.clear(); resetCameraUI(); }).catch(() => resetCameraUI());
+  }
+}
+
+function resetCameraUI() {
+  cameraRunning = false;
+  lastScannedText = null;
+  lastScannedTime = 0;
+  document.getElementById('scan-line').classList.remove('active');
+  document.getElementById('cam-status').style.display = 'none';
+  document.getElementById('start-btn').style.display = 'flex';
+  document.getElementById('stop-btn').style.display = 'none';
+}
+
+function onScanSuccess(decodedText) {
+  const now = Date.now();
+  if (decodedText === lastScannedText && (now - lastScannedTime) < SCAN_COOLDOWN_MS) return;
+  lastScannedText = decodedText;
+  lastScannedTime = now;
+  displayResult('camera', decodedText);
+  addToHistory(decodedText);
+  showToast('QR code decoded!');
+}
+
+function displayResult(type, text) {
+  const box = document.getElementById(type + '-result');
+  const textEl = document.getElementById(type + '-result-text');
+  box.classList.add('show');
+  if (/^https?:\/\//i.test(text)) {
+    textEl.innerHTML = `<a href="${text}" target="_blank" rel="noopener" class="result-link">🔗 ${text}</a>`;
+  } else {
+    textEl.textContent = text;
+  }
+}
+
+function clearCameraResult() {
+  document.getElementById('camera-result').classList.remove('show');
+}
+
+function copyResult(type) {
+  const textEl = document.getElementById(type + '-result-text');
+  const text = textEl.textContent || textEl.innerText;
+  navigator.clipboard.writeText(text).then(() => showToast('Copied!')).catch(() => showToast('Copy failed'));
+}
+
+// ─── Upload Scanner ───────────────────────────────────────────
+function handleUpload(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    const preview = document.getElementById('upload-preview');
+    preview.src = ev.target.result; preview.style.display = 'block';
+  };
+  reader.readAsDataURL(file);
+
+  const scanId = 'upload-scan-' + Date.now();
+  const div = document.createElement('div');
+  div.id = scanId; div.style.display = 'none';
+  document.body.appendChild(div);
+
+  const qr = new Html5Qrcode(scanId);
+  qr.scanFile(file, true)
+    .then(result => {
+      displayResult('upload', result);
+      addToHistory(result);
+      showToast('QR decoded from image!');
+      qr.clear(); div.remove();
+    })
+    .catch(() => {
+      showToast('No QR code found in image');
+      document.getElementById('upload-result').classList.remove('show');
+      qr.clear(); div.remove();
+    });
+}
+
+function clearUpload() {
+  document.getElementById('upload-result').classList.remove('show');
+  document.getElementById('upload-preview').style.display = 'none';
+  document.getElementById('upload-input').value = '';
+}
+
+// ─── History ──────────────────────────────────────────────────
+function getHistory() {
+  try { return JSON.parse(localStorage.getItem('qr-history') || '[]'); } catch { return []; }
+}
+function saveHistory(h) { localStorage.setItem('qr-history', JSON.stringify(h)); }
+
+function addToHistory(text) {
+  let h = getHistory();
+  h.unshift({ text, time: new Date().toLocaleTimeString() });
+  if (h.length > 20) h = h.slice(0, 20);
+  saveHistory(h);
+  renderHistory();
+}
+
+function renderHistory() {
+  const list = document.getElementById('history-list');
+  const h = getHistory();
+  if (!h.length) {
+    list.innerHTML = '<div class="empty-state">No scan history yet</div>';
+    return;
+  }
+  list.innerHTML = h.map((item, i) => `
+    <div class="history-item">
+      <span class="history-text" title="${item.text}">${item.text}</span>
+      <span class="history-time">${item.time}</span>
+      <span class="history-copy" title="Copy" onclick="copyHistoryItem(${i})">⧉</span>
+    </div>
+  `).join('');
+}
+
+function copyHistoryItem(i) {
+  const h = getHistory();
+  if (h[i]) navigator.clipboard.writeText(h[i].text).then(() => showToast('Copied!'));
+}
+
+function clearHistory() {
+  localStorage.removeItem('qr-history');
+  renderHistory();
+  showToast('History cleared');
+}
+
+// Init
+renderHistory();
+</script>
+</body>
+</html>
